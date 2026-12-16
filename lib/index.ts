@@ -10,32 +10,38 @@
  * @throws {Error} if the key can't be found
  */
 export function loadState<T>(app: string, key: string, fallback?: T): T {
-	const selector = `#initial-state-${app}-${key}`
-	if (window._nc_initial_state?.has(selector)) {
-		return window._nc_initial_state.get(selector) as T
-	} else if (!window._nc_initial_state) {
-		window._nc_initial_state = new Map<string, unknown>()
-	}
-
-	const elem = document.querySelector<HTMLInputElement>(selector)
-
-	if (elem === null) {
-		if (fallback !== undefined) {
-			return fallback
+	const states = window._nc_initial_state
+	if (states?.hasState && states.getState) {
+		// Nextcloud 36 and later provide all initial states through `window._nc_initial_state`
+		if (states.hasState(app, key)) {
+			return states.getState(app, key) as T
 		}
-		throw new Error(`Could not find initial state ${key} of ${app}`)
-	}
-
-	try {
-		const parsedValue = JSON.parse(atob(elem.value))
-		window._nc_initial_state.set(selector, parsedValue)
-		return parsedValue
-	} catch (error) {
-		console.error('[@nextcloud/initial-state] Could not parse initial state', { key, app, error })
-
-		if (fallback !== undefined) {
-			return fallback
+	} else {
+		const selector = `#initial-state-${app}-${key}`
+		window._nc_initial_state ??= new Map<string, unknown>()
+		if (window._nc_initial_state.has(selector)) {
+			return window._nc_initial_state.get(selector) as T
 		}
-		throw new Error(`Could not parse initial state ${key} of ${app}`, { cause: error })
+
+		const elem = document.querySelector<HTMLInputElement>(selector)
+		if (elem !== null) {
+			try {
+				const parsedValue = JSON.parse(atob(elem.value))
+				window._nc_initial_state.set(selector, parsedValue)
+				return parsedValue
+			} catch (error) {
+				console.error('[@nextcloud/initial-state] Could not parse initial state', { key, app, error })
+
+				if (fallback !== undefined) {
+					return fallback
+				}
+				throw new Error(`Could not parse initial state ${key} of ${app}`, { cause: error })
+			}
+		}
 	}
+
+	if (fallback !== undefined) {
+		return fallback
+	}
+	throw new Error(`Could not find initial state ${key} of ${app}`)
 }
